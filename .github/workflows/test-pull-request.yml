@@ -1,4 +1,4 @@
-name: 🧪️ Deploy livetest version [auto]
+name: 🧪 Test pull request [auto]
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ on:
       - "pyproject.toml"
 
 concurrency:
-  group: livetest-${{ github.event.pull_request.number || github.ref }} # Cancel previous livetest deployments
+  group: test-${{ github.event.pull_request.number || github.ref }} # Cancel previous runs
   cancel-in-progress: true
 
 #Actions
