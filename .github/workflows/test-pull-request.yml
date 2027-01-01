@@ -2,18 +2,19 @@ name: 🧪 Test pull request [auto]
 
 on:
   workflow_dispatch:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
     paths-ignore:
       - "README*.md"
       - ".gcloudignore"
       - ".gitignore"
-      - ".github/**"
       - ".vscode/**"
       - "Makefile"
       - "examples/**"
       - ".bumpversion.cfg"
-      - "pyproject.toml"
+
+permissions:
+  contents: read
 
 concurrency:
   group: test-${{ github.event.pull_request.number || github.ref }} # Cancel previous runs
@@ -22,9 +23,8 @@ concurrency:
 #Actions
 jobs:
   run-unit-tests:
-    uses: Harbour-Enterprises/gcp-logger/.github/workflows/run-unit-tests.yml@main
+    uses: ./.github/workflows/run-unit-tests.yml
     with:
-      source_branch: ${{ github.head_ref }}
+      source_branch: ${{ github.sha }}
       source_folder: "src"
       python_versions: '["3.10", "3.11", "3.12"]'
-    secrets: inherit
