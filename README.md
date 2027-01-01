@@ -99,6 +99,8 @@ class TraceMiddleware(BaseHTTPMiddleware):
                 trace_id=trace_header.split("/")[0],
                 span_id=trace_header.split("/")[1].split(";")[0]
             )
+        else:
+            gcp_logger.update_log_record_factory()  # Requests on one connection can share context, so clear the last trace
         return await call_next(request)
 
 app.add_middleware(TraceMiddleware)

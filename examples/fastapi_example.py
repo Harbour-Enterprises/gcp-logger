@@ -23,6 +23,9 @@ class TraceMiddleware(BaseHTTPMiddleware):
                 trace_id=trace_header.split("/")[0] if "/" in trace_header else "-",
                 span_id=trace_header.split("/")[1].split(";")[0] if "/" in trace_header else "-",
             )
+        else:
+            # Requests on one connection can share context, so clear the trace of the last request
+            gcp_logger.update_log_record_factory()
 
         # Process the request
         try:
