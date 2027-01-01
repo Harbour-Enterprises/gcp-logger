@@ -25,6 +25,9 @@ def before_request():
             trace_id=trace_header.split("/")[0] if "/" in trace_header else "-",
             span_id=trace_header.split("/")[1].split(";")[0] if "/" in trace_header else "-",
         )
+    else:
+        # Worker threads are reused, so clear the trace of the last request
+        gcp_logger.update_log_record_factory()
 
 
 @app.after_request

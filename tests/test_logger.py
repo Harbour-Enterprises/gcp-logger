@@ -1,6 +1,9 @@
 # test_logger.py
+import asyncio
 import logging
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -123,3 +126,41 @@ def test_none_environment_handling():
     none_logger = GCPLogger(None)
     assert none_logger.environment == LogEnvironment.LOCAL  # Assumes no ENVIRONMENT var set
     assert isinstance(none_logger.logger.handlers[0], LocalDevHandler)
+
+
+def test_overlapping_threads_keep_their_own_trace(clean_logging):
+    """A request handled in one thread does not change the trace of another."""
+    gcp_logger = GCPLogger(LogEnvironment.LOCAL)
+    both_set = threading.Barrier(2, timeout=5)
+
+    def handle_request(name):
+        gcp_logger.update_log_record_factory(trace_id=f"trace-{name}", span_id=f"span-{name}")
+        both_set.wait()
+        record = gcp_logger.logger.makeRecord("test", logging.INFO, "file.py", 1, "message", (), None)
+        return record.trace_id, record.span_id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        records = list(pool.map(handle_request, ["a", "b"]))
+
+    assert records == [("trace-a", "span-a"), ("trace-b", "span-b")]
+
+
+def test_overlapping_tasks_keep_their_own_trace(clean_logging):
+    """Each asyncio request keeps its trace, including in the worker threads it awaits."""
+    gcp_logger = GCPLogger(LogEnvironment.LOCAL)
+
+    def trace_of_new_record():
+        return gcp_logger.logger.makeRecord("test", logging.INFO, "file.py", 1, "message", (), None).trace_id
+
+    async def handle_request(name, own_set, other_set):
+        gcp_logger.update_log_record_factory(trace_id=f"trace-{name}")
+        own_set.set()
+        await asyncio.wait_for(other_set.wait(), timeout=5)
+        return trace_of_new_record(), await asyncio.to_thread(trace_of_new_record)
+
+    async def serve():
+        a_set, b_set = asyncio.Event(), asyncio.Event()
+        return await asyncio.gather(handle_request("a", a_set, b_set), handle_request("b", b_set, a_set))
+
+    assert asyncio.run(serve()) == [("trace-a", "trace-a"), ("trace-b", "trace-b")]
+    assert trace_of_new_record() == "-"

@@ -1,10 +1,13 @@
 import logging
 import os
+from contextvars import ContextVar
 from enum import Enum
-from typing import Optional, Union
+from typing import Optional, Tuple, Union
 
 from .custom_logger import CustomLogger
 from .handlers import CloudHandler, LocalDevHandler
+
+_trace_context: ContextVar[Tuple[str, str]] = ContextVar("gcp_logger_trace_context", default=("-", "-"))
 
 
 class LogEnvironment(Enum):
@@ -86,7 +89,6 @@ class GCPLogger:
 
         self.environment = environment
         self.gae_instance = os.getenv("GAE_INSTANCE", "-")[:10]
-        self._default_attributes = {"trace_id": "-", "span_id": "-", "instance_id": self.gae_instance}
         self.original_factory = logging.getLogRecordFactory()
         self._setup_record_factory()
         self.logger = self._setup_logging()
@@ -96,15 +98,19 @@ class GCPLogger:
 
         def record_factory(*args, **kwargs):
             record = self.original_factory(*args, **kwargs)
-            for key, value in self._default_attributes.items():
-                setattr(record, key, value)
+            record.trace_id, record.span_id = _trace_context.get()
+            record.instance_id = self.gae_instance
             return record
 
         logging.setLogRecordFactory(record_factory)
 
     def update_log_record_factory(self, trace_id: str = "-", span_id: str = "-"):
-        """Update log record factory with trace context."""
-        self._default_attributes.update({"trace_id": trace_id, "span_id": span_id})
+        """Set the trace context for log records created in the current request.
+
+        The IDs apply to the current thread or asyncio task, and to tasks it starts afterwards.
+        Call without arguments to clear them.
+        """
+        _trace_context.set((trace_id, span_id))
         self._setup_record_factory()
 
     def _setup_logging(self):

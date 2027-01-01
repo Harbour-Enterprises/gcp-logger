@@ -123,7 +123,13 @@ def before_request():
             trace_id=trace_header.split("/")[0],
             span_id=trace_header.split("/")[1].split(";")[0]
         )
+    else:
+        gcp_logger.update_log_record_factory()  # Worker threads are reused, so clear the last trace
 ```
+
+Trace and span IDs belong to the thread or asyncio task that sets them, so overlapping requests keep their own.
+Tasks started afterwards and `asyncio.to_thread` inherit them. A thread or executor you start yourself may not, so
+run its work with `contextvars.copy_context().run(...)` to keep the trace.
 
 ## Comparison with Other Logging Libraries
 
