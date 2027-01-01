@@ -1,7 +1,9 @@
 import inspect
 import logging
 import os
-from typing import Any
+import sys
+import traceback
+from typing import Any, Mapping, Optional
 
 
 class CustomLogger(logging.Logger):
@@ -44,7 +46,16 @@ class CustomLogger(logging.Logger):
         logging.addLevelName(self.ALERT, "ALERT")
         logging.addLevelName(self.EMERGENCY, "EMERGENCY")
 
-    def _log_with_caller(self, level: int, msg: str, *args: Any, **kwargs: Any):
+    def _log_with_caller(
+        self,
+        level: int,
+        msg: str,
+        *args: Any,
+        exc_info: Any = None,
+        extra: Optional[Mapping[str, Any]] = None,
+        stack_info: bool = False,
+        **kwargs: Any,
+    ):
         """Log with correct caller information."""
         frame = inspect.currentframe()
         caller_frame = frame.f_back.f_back
@@ -55,6 +66,16 @@ class CustomLogger(logging.Logger):
         if "%" not in msg and not any(c in msg for c in "{}"):
             args = ()
 
+        if isinstance(exc_info, BaseException):
+            exc_info = (type(exc_info), exc_info, exc_info.__traceback__)
+        elif exc_info and not isinstance(exc_info, tuple):
+            exc_info = sys.exc_info()
+
+        sinfo = None
+        if stack_info:
+            stack = "".join(traceback.format_stack(caller_frame))
+            sinfo = f"Stack (most recent call last):\n{stack}".rstrip("\n")
+
         record = self.makeRecord(
             self.name,
             level,
@@ -62,9 +83,10 @@ class CustomLogger(logging.Logger):
             lineno,
             msg,
             args,
-            None,
+            exc_info,
             func_name,
-            kwargs,
+            {**(extra or {}), **kwargs},
+            sinfo,
         )
         record.levelname = self.LEVEL_TO_SEVERITY.get(level, "UNKNOWN")
         self.handle(record)
